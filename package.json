@@ -1,0 +1,19 @@
+{
+  "name": "invoiceru",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Генератор счёта и акта для фрилансера/микробизнеса: JSON → печатный HTML A4, без зависимостей.",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "invoiceru": "bin/invoiceru.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node demo/demo.js",
+    "build": "node bin/invoiceru.js --input demo/input.json --out demo/out"
+  },
+  "license": "MIT"
+}

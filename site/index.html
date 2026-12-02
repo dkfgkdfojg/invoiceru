@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>invoiceru — счёт и акт из JSON в печатный HTML</title>
+<style>
+  :root {
+    --paper: #f4efe4;
+    --ink: #191713;
+    --muted: #6b6357;
+    --line: #d7cdbb;
+    --accent: #9d2f1f;
+    --card: #fffdf8;
+    --code: #211f1b;
+    --code-ink: #e9e2d3;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    --max: 1120px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      linear-gradient(var(--paper), var(--paper));
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  .wrap { width: min(100% - 40px, var(--max)); margin: 0 auto; }
+
+  header.site {
+    border-bottom: 1px solid var(--line);
+    padding: 18px 0;
+  }
+  .site .wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; }
+  .brand { font-family: var(--serif); font-size: 1.35rem; letter-spacing: -0.01em; text-decoration: none; }
+  .brand span { color: var(--accent); }
+  nav.site-links { display: flex; gap: 22px; font-size: .9rem; }
+  nav.site-links a { text-decoration: none; color: var(--muted); }
+  nav.site-links a:hover, nav.site-links a:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+  .hero { padding: 64px 0 48px; border-bottom: 1px solid var(--line); }
+  .hero .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    gap: 56px;
+    align-items: center;
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 18px;
+  }
+  h1 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(2.1rem, 4.4vw, 3.5rem);
+    line-height: 1.04;
+    letter-spacing: -0.015em;
+    margin: 0 0 20px;
+  }
+  h1 em { font-style: italic; color: var(--accent); }
+  .lead { font-size: 1.08rem; color: var(--muted); max-width: 46ch; margin: 0 0 28px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .btn {
+    display: inline-block;
+    padding: 12px 20px;
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+    text-decoration: none;
+    font-size: .94rem;
+    transition: background .15s ease, color .15s ease;
+  }
+  .btn:hover, .btn:focus-visible { background: transparent; color: var(--ink); }
+  .btn.ghost { background: transparent; color: var(--ink); }
+  .btn.ghost:hover, .btn.ghost:focus-visible { background: var(--ink); color: var(--paper); }
+  .note { font-family: var(--mono); font-size: .74rem; color: var(--muted); }
+
+  .paper {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: 0 18px 40px -28px rgba(25, 23, 19, .55);
+    padding: 26px 26px 30px;
+    font-size: .78rem;
+    color: #26221c;
+  }
+  .paper::before {
+    content: "";
+    position: absolute;
+    inset: 8px -8px -8px 8px;
+    border: 1px solid var(--line);
+    z-index: -1;
+  }
+  .paper-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
+  .paper-head h2 { font-family: var(--serif); font-size: 1.05rem; font-weight: 400; margin: 0; letter-spacing: .04em; text-transform: uppercase; }
+  .paper-no { font-family: var(--mono); font-size: .7rem; color: var(--muted); text-align: right; line-height: 1.5; }
+  .paper-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; font-size: .72rem; }
+  .paper-parties b { display: block; font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  table.demo { width: 100%; border-collapse: collapse; font-size: .72rem; }
+  table.demo th, table.demo td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; }
+  table.demo th { font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  table.demo .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .paper-total { margin-top: 12px; border-top: 2px solid var(--ink); padding-top: 8px; display: flex; justify-content: space-between; font-family: var(--mono); font-size: .78rem; }
+  .paper-total strong { font-weight: 600; }
+  .stamp {
+    position: absolute;
+    right: -18px;
+    bottom: 42px;
+    width: 76px;
+    height: 76px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    color: var(--accent);
+    display: grid;
+    place-content: center;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: .58rem;
+    letter-spacing: .1em;
+    line-height: 1.35;
+    transform: rotate(-11deg);
+    opacity: .82;
+  }
+
+  section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(1.5rem, 2.6vw, 2.1rem); letter-spacing: -0.01em; margin: 0; }
+  .section-head p { margin: 0; color: var(--muted); font-size: .9rem; max-width: 42ch; text-align: right; }
+
+  .docs { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .doc { border-top: 2px solid var(--ink); padding-top: 16px; }
+  .doc h3 { font-family: var(--serif); font-weight: 400; font-size: 1.25rem; margin: 0 0 10px; }
+  .doc dl { margin: 0; display: grid; grid-template-columns: 7.5em 1fr; gap: 6px 12px; font-size: .88rem; }
+  .doc dt { color: var(--muted); }
+  .doc dd { margin: 0; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; counter-reset: step; }
+  .step { padding-top: 14px; border-top: 1px solid var(--line); }
+  .step::before {
+    counter-increment: step;
+    content: counter(step, decimal-leading-zero);
+    display: block;
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .step h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 600; }
+  .step p { margin: 0; color: var(--muted); font-size: .88rem; }
+
+  .split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 40px; align-items: start; }
+  pre {
+    margin: 0;
+    background: var(--code);
+    color: var(--code-ink);
+    padding: 20px 22px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: .78rem;
+    line-height: 1.6;
+    border-radius: 2px;
+  }
+  pre .k { color: #e0a88f; }
+  pre .s { color: #b9c98f; }
+  pre .c { color: #8a8275; }
+  .honest { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; }
+  .honest li { display: flex; gap: 10px; font-size: .9rem; }
+  .honest li::before { content: "×"; color: var(--accent); font-weight: 700; }
+  .honest li b { font-weight: 600; }
+
+  .run { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .run pre { font-size: .82rem; }
+  .run .aside p { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+  .run .aside code, .inline-code { font-family: var(--mono); font-size: .82em; background: rgba(25,23,19,.06); padding: 1px 5px; }
+
+  .limitations { border: 1px dashed var(--line); background: rgba(255,253,248,.55); padding: 20px 22px; margin-top: 24px; }
+  .limitations h3 { font-family: var(--serif); font-weight: 400; font-size: 1.05rem; margin: 0 0 8px; }
+  .limitations p { margin: 0; color: var(--muted); font-size: .89rem; }
+
+  footer.site { padding: 30px 0 44px; }
+  footer.site .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
+  footer.site a { text-decoration: underline; text-underline-offset: 3px; }
+
+  @media (max-width: 880px) {
+    .hero .wrap, .split, .run { grid-template-columns: 1fr; }
+    .hero .wrap { gap: 40px; }
+    .hero { padding: 44px 0 40px; }
+    .steps, .docs { grid-template-columns: 1fr; }
+    .section-head { display: block; }
+    .section-head p { text-align: left; margin-top: 6px; }
+    .paper { max-width: 460px; }
+    .stamp { right: 10px; bottom: 24px; }
+  }
+  @media (max-width: 560px) {
+    .wrap { width: min(100% - 28px, var(--max)); }
+    section { padding: 40px 0; }
+    .doc dl { grid-template-columns: 1fr; gap: 2px 0; }
+    .doc dt { margin-top: 8px; }
+    .paper { padding: 18px; }
+    .paper-parties { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn { transition: none; }
+  }
+  @media print {
+    header.site, .actions, footer.site, .stamp { display: none; }
+    body { background: #fff; }
+    section, .hero { border: 0; padding: 16px 0; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="#top">invoice<span>ru</span></a>
+    <nav class="site-links" aria-label="Навигация">
+      <a href="#docs">Документы</a>
+      <a href="#input">Вход</a>
+      <a href="#run">Запуск</a>
+      <a href="#limits">Ограничения</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" style="border-bottom:1px solid var(--line)">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Node 26 · stdlib · без зависимостей</p>
+        <h1>Счёт и акт из JSON.<br><em>Печать, а не бухгалтерия.</em></h1>
+        <p class="lead">
+          Один файл с реквизитами и позициями превращается в два готовых к печати
+          HTML-документа A4. Без CDN, без установки пакетов и без отправки данных в сеть.
+        </p>
+        <div class="actions">
+          <a class="btn" href="#run">Запустить локально</a>
+          <a class="btn ghost" href="#input">Показать вход</a>
+          <span class="note">npm test — 42 проверки</span>
+        </div>
+      </div>
+
+      <div class="paper" aria-label="Пример печатного счёта">
+        <div class="paper-head">
+          <h2>Счёт на оплату</h2>
+          <div class="paper-no">№ 2026-12<br>от 01.12.2026</div>
+        </div>
+        <div class="paper-parties">
+          <div><b>Поставщик</b>ИП Иванов И. И.<br>ИНН 770123456789</div>
+          <div><b>Покупатель</b>ООО «Ромашка»<br>ИНН 7701234567</div>
+        </div>
+        <table class="demo">
+          <thead>
+            <tr><th scope="col">Наименование</th><th scope="col" class="r">Кол-во</th><th scope="col" class="r">Сумма</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Разработка лендинга</td><td class="r">1</td><td class="r">120 000,00</td></tr>
+            <tr><td>Форма заявок и аналитика</td><td class="r">2</td><td class="r">9 000,00</td></tr>
+            <tr><td>Консультации по контенту</td><td class="r">1,5</td><td class="r">4 500,00</td></tr>
+          </tbody>
+        </table>
+        <p style="margin:8px 0 0;font-size:.66rem;color:var(--muted)">в том числе НДС 20% — 26 700,00 ₽</p>
+        <div class="paper-total"><span>Всего к оплате</span><strong>160 200,00 ₽</strong></div>
+        <div class="stamp" aria-hidden="true">A4<br>HTML<br>PRINT</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="docs">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Два документа, одни данные</h2>
+        <p>Обе формы собираются из одного объекта. Ничего не нужно вводить дважды.</p>
+      </div>
+      <div class="docs">
+        <article class="doc">
+          <h3>Счёт на оплату</h3>
+          <dl>
+            <dt>Реквизиты</dt><dd>ИНН, КПП, расчётный счёт, банк, БИК, корсчёт</dd>
+            <dt>Позиции</dt><dd>наименование, количество, единица, цена, сумма</dd>
+            <dt>Итоги</dt><dd>подытог, НДС, всего к оплате</dd>
+            <dt>Оплата</dt><dd>блок назначения платежа и подпись</dd>
+          </dl>
+        </article>
+        <article class="doc">
+          <h3>Акт выполненных работ</h3>
+          <dl>
+            <dt>Стороны</dt><dd>исполнитель и заказчик с реквизитами</dd>
+            <dt>Основание</dt><dd>договор или назначение из входных данных</dd>
+            <dt>Приёмка</dt><dd>формулировка «приняты без претензий»</dd>
+            <dt>Подписи</dt><dd>две линии: исполнитель и заказчик</dd>
+          </dl>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Как это работает</h2>
+        <p>Три шага, ноль магии. Всё выполняется локально в одном процессе Node.</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <h3>Данные</h3>
+          <p>Пишете JSON: кто, кому, номер, дата, позиции, ставка НДС и реквизиты.</p>
+        </div>
+        <div class="step">
+          <h3>Расчёт</h3>
+          <p>Суммы считаются в копейках. Подытог, НДС и итог округляются до копейки.</p>
+        </div>
+        <div class="step">
+          <h3>Печать</h3>
+          <p>Получаете два HTML с <code class="inline-code">@page size: A4</code>. Печать или «Сохранить как PDF».</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="input">
+    <div class="wrap">
+      <div class="split">
+        <div>
+          <div class="section-head"><h2>Вход</h2></div>
+          <p style="color:var(--muted);margin:0 0 16px;font-size:.92rem">
+            Обязательны номер, дата, названия сторон и хотя бы одна позиция.
+            Пустые необязательные поля не ломают документ — в HTML будет прочерк.
+          </p>
+          <ul class="honest">
+            <li><span><b>rate</b> — цена за единицу в рублях</span></li>
+            <li><span><b>qty</b> — количество, можно дробное</span></li>
+            <li><span><b>vatRate</b> — 0 или 20</span></li>
+          </ul>
+        </div>
+<pre aria-label="Пример JSON на входе"><span class="c">// data.json</span>
+{
+  <span class="k">"number"</span>: <span class="s">"2026-12"</span>,
+  <span class="k">"date"</span>: <span class="s">"2026-12-01"</span>,
+  <span class="k">"contractor"</span>: {
+    <span class="k">"name"</span>: <span class="s">"ИП Иванов Иван Иванович"</span>,
+    <span class="k">"inn"</span>: <span class="s">"770123456789"</span>,
+    <span class="k">"account"</span>: <span class="s">"40802810900001234567"</span>,
+    <span class="k">"bank"</span>: { <span class="k">"bic"</span>: <span class="s">"044525974"</span>, ... }
+  },
+  <span class="k">"customer"</span>: { <span class="k">"name"</span>: <span class="s">"ООО «Ромашка»"</span>, ... },
+  <span class="k">"purpose"</span>: <span class="s">"Оплата по договору № 12."</span>,
+  <span class="k">"vatRate"</span>: <span class="s">20</span>,
+  <span class="k">"items"</span>: [
+    { <span class="k">"name"</span>: <span class="s">"Разработка лендинга"</span>,
+      <span class="k">"qty"</span>: <span class="s">1</span>, <span class="k">"unit"</span>: <span class="s">"шт"</span>, <span class="k">"rate"</span>: <span class="s">120000</span> }
+  ]
+}</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="run">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Запуск</h2>
+        <p>Нужен только Node. Клонируйте папку и выполните команды.</p>
+      </div>
+      <div class="run">
+<pre><span class="c"># проверки</span>
+npm test
+
+<span class="c"># демо: счёт и акт из demo/input.json</span>
+npm run demo
+
+<span class="c"># свой файл</span>
+node bin/invoiceru.js --input data.json --out out</pre>
+        <div class="aside">
+          <p>CLI печатает машинно-читаемый JSON с путями к файлам и итоговыми суммами.</p>
+          <p>Откройте <code>out/invoice.html</code>, нажмите «Печать» → «Сохранить как PDF».</p>
+          <p>Ноль зависимостей: <code>npm install</code> не требуется.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Честные ограничения</h2>
+        <p>Что уже есть, а что придётся добавить самостоятельно.</p>
+      </div>
+      <ul class="honest">
+        <li><span><b>Суммы прописью нет.</b> Строка «Сумма прописью» в документы не выводится.</span></li>
+        <li><span><b>PDF не формируется.</b> Выход — HTML; PDF делает браузер при печати.</span></li>
+        <li><span><b>Подписей и печатей нет.</b> Это шаблон документа, а не готовый юридический оригинал.</span></li>
+        <li><span><b>Только НДС сверху.</b> Ставки «включено в цену» и смешанные режимы не поддержаны.</span></li>
+      </ul>
+      <div class="limitations">
+        <h3>Граница применимости</h3>
+        <p>Инструмент рассчитан на фрилансеров и микробизнес: простые счета и акты по договору.
+        Реквизиты, суммы и налоговый режим проверяет пользователь.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <span>invoiceru · локальный генератор документов · MIT</span>
+    <span>Без сети, без телеметрии, без npm-зависимостей.</span>
+  </div>
+</footer>
+
+</body>
+</html>
